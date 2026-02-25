@@ -206,6 +206,31 @@ struct StockPortfolioView: View {
 
     @ViewBuilder
     private func logoView(for position: StockPosition) -> some View {
+        // 1. Try FMP (symbol-based, no API key needed)
+        if let fmpURL = URL(string: "https://financialmodelingprep.com/image-stock/\(position.symbol).png") {
+            AsyncImage(url: fmpURL) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 38, height: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                case .failure:
+                    // 2. Fallback to Clearbit if domain available
+                    clearbitLogoOrBadge(for: position)
+                default:
+                    symbolBadge(for: position)
+                }
+            }
+            .frame(width: 38, height: 38)
+        } else {
+            symbolBadge(for: position)
+        }
+    }
+
+    @ViewBuilder
+    private func clearbitLogoOrBadge(for position: StockPosition) -> some View {
         if !position.logoDomain.isEmpty,
            let url = URL(string: "https://logo.clearbit.com/\(position.logoDomain)") {
             AsyncImage(url: url) { phase in
@@ -216,6 +241,7 @@ struct StockPortfolioView: View {
                         .frame(width: 38, height: 38)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 } else {
+                    // 3. Final fallback: symbol badge
                     symbolBadge(for: position)
                 }
             }
@@ -230,8 +256,8 @@ struct StockPortfolioView: View {
             RoundedRectangle(cornerRadius: 10)
                 .fill(AppTheme.accentBlue.opacity(0.2))
                 .frame(width: 38, height: 38)
-            Text(String(position.symbol.prefix(3)))
-                .font(.system(size: 11, weight: .bold))
+            Text(String(position.symbol.prefix(4)))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(AppTheme.accentBlue)
         }
     }
