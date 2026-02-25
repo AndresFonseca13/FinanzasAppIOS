@@ -11,7 +11,16 @@ struct NotificationSettingsView: View {
     @Query private var transactions: [Transaction]
     @Query private var goals: [SavingGoal]
 
+    @AppStorage("theme.mode")      private var themeMode = "system"
     @AppStorage("notif.enabled")   private var masterEnabled = false
+
+    private var preferredScheme: ColorScheme? {
+        switch themeMode {
+        case "dark":  return .dark
+        case "light": return .light
+        default:      return nil
+        }
+    }
     @AppStorage("notif.recurring") private var recurringEnabled = true
     @AppStorage("notif.budget")    private var budgetEnabled = true
     @AppStorage("notif.goals")     private var goalsEnabled = true
@@ -22,6 +31,23 @@ struct NotificationSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Apariencia
+                Section {
+                    HStack {
+                        Label("Tema de la app", systemImage: "circle.lefthalf.filled")
+                        Spacer()
+                        Picker("Tema", selection: $themeMode) {
+                            Text("Sistema").tag("system")
+                            Text("Claro").tag("light")
+                            Text("Oscuro").tag("dark")
+                        }
+                        .pickerStyle(.menu)
+                        .tint(AppTheme.accentBlue)
+                    }
+                } header: {
+                    Text("Apariencia")
+                }
+
                 // Permission status
                 Section {
                     permissionRow
@@ -91,7 +117,7 @@ struct NotificationSettingsView: View {
                     }
                 }
             }
-            .navigationTitle("Notificaciones")
+            .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -102,6 +128,7 @@ struct NotificationSettingsView: View {
                 await refreshPermissionStatus()
             }
         }
+        .preferredColorScheme(preferredScheme)
     }
 
     // MARK: - Permission row

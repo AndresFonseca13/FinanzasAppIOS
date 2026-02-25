@@ -26,6 +26,15 @@ struct FinanzasApp: App {
     @State private var stockPriceService = StockPriceService()
     @State private var quickAddType: QuickAddType? = nil
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("theme.mode") private var themeMode = "system"
+
+    private var preferredScheme: ColorScheme? {
+        switch themeMode {
+        case "dark":  return .dark
+        case "light": return .light
+        default:      return nil
+        }
+    }
 
     init() {
         UNUserNotificationCenter.current().delegate = notificationDelegate
@@ -61,7 +70,7 @@ struct FinanzasApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(preferredScheme)
                 .environment(\.stockPriceService, stockPriceService)
                 // Handle widget deep links: finanzas://add?type=gasto|ingreso
                 .onOpenURL { url in

@@ -4,38 +4,39 @@ struct SummaryCardView: View {
     let title: String
     let amount: Double
     let icon: String
-    let gradient: LinearGradient
-    var subtitle: String?
+    let color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.9))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(.white.opacity(0.2))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.white)
                 Spacer()
             }
 
-            if let subtitle {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
-            }
-
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.8))
-
             Text(CurrencyFormatter.format(amount))
-                .font(.title3)
-                .fontWeight(.bold)
+                .font(.system(size: 26, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
+
+            Text("Este mes")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.75))
         }
-        .padding()
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(gradient)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .background(color)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }

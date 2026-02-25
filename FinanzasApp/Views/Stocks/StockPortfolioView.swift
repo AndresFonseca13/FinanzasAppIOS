@@ -7,6 +7,11 @@ struct StockPortfolioView: View {
     @Query(sort: \StockPosition.symbol) private var positions: [StockPosition]
     @State private var viewModel = StockViewModel()
     @State private var showingAddStock = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var rowText: Color { colorScheme == .dark ? .white : .primary }
+    private var rowSubtext: Color { colorScheme == .dark ? .white.opacity(0.65) : .secondary }
+    private var rowDimtext: Color { colorScheme == .dark ? .white.opacity(0.45) : .secondary }
 
     var body: some View {
         NavigationStack {
@@ -27,7 +32,7 @@ struct StockPortfolioView: View {
                         positionsList
                     }
                 }
-                .padding()
+                .padding(.vertical)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Inversiones")
@@ -50,80 +55,93 @@ struct StockPortfolioView: View {
     }
 
     // MARK: - Portfolio Summary
-    private var portfolioSummary: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 20) {
-                VStack(spacing: 4) {
-                    Text("Total Invertido")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                    Text(CurrencyFormatter.formatUSD(viewModel.totalInvested(positions)))
-                        .font(.title3)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.7)
-                }
 
-                VStack(spacing: 4) {
-                    Text("Valor Actual")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                    Text(CurrencyFormatter.formatUSD(viewModel.totalCurrentValue(positions)))
-                        .font(.title3)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.white)
-                        .minimumScaleFactor(0.7)
-                }
-            }
+    private var portfolioSummary: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Valor del portafolio")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.55))
+
+            Text(CurrencyFormatter.formatUSD(viewModel.totalCurrentValue(positions)))
+                .font(.system(size: 38, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
 
             let pl = viewModel.totalProfitLoss(positions)
             let plPct = viewModel.totalProfitLossPercentage(positions)
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: pl >= 0 ? "arrow.up.right" : "arrow.down.right")
+                    .font(.caption)
                 Text(CurrencyFormatter.formatUSD(abs(pl)))
                 Text(String(format: "(%.1f%%)", plPct))
+                    .fontWeight(.bold)
             }
             .font(.subheadline)
             .fontWeight(.semibold)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(pl >= 0 ? Color.green.opacity(0.3) : Color.red.opacity(0.3))
-            .clipShape(Capsule())
+            .foregroundStyle(pl >= 0 ? AppTheme.successGreen : AppTheme.dangerRed)
+
+            Rectangle()
+                .fill(.white.opacity(0.08))
+                .frame(height: 1)
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Invertido")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.55))
+                    Text(CurrencyFormatter.formatUSD(viewModel.totalInvested(positions)))
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Posiciones")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.55))
+                    Text("\(positions.count)")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                }
+            }
 
             HStack(spacing: 6) {
                 if priceService.isLoading {
                     ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
+                        .controlSize(.mini)
+                        .tint(.white.opacity(0.55))
                     Text("Actualizando precios...")
                 } else {
                     Image(systemName: "clock")
-                    Text("Actualizado: \(priceService.lastUpdatedText)")
+                    Text(priceService.lastUpdatedText)
+                    Spacer()
                     Button {
-                        Task {
-                            await priceService.fetchAll(positions: positions, context: modelContext)
-                        }
+                        Task { await priceService.fetchAll(positions: positions, context: modelContext) }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
             }
             .font(.caption2)
-            .foregroundStyle(.white.opacity(0.7))
+            .foregroundStyle(.white.opacity(0.55))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .background(AppTheme.gradientPrimary)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background {
+            if colorScheme == .dark {
+                Color(hex: "#131720")
+            } else {
+                AppTheme.gradientPrimary
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .padding(.horizontal)
     }
 
     // MARK: - Positions List
-    private var positionsList: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Posiciones")
-                .font(.headline)
 
+    private var positionsList: some View {
+        LazyVStack(spacing: 12) {
             ForEach(positions) { position in
                 NavigationLink(destination: StockDetailView(position: position)) {
                     stockRow(position)
@@ -131,50 +149,90 @@ struct StockPortfolioView: View {
                 .buttonStyle(.plain)
             }
         }
+        .padding(.horizontal)
     }
 
     private func stockRow(_ position: StockPosition) -> some View {
-        HStack(spacing: 12) {
-            // Symbol badge
-            Text(position.symbol)
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(AppTheme.accentBlue)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                logoView(for: position)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(position.companyName)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                Text("\(String(format: "%.2f", position.shares)) acciones")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(position.symbol)
+                        .font(.subheadline)
+                        .fontWeight(.bold)
+                        .foregroundStyle(rowText)
+                    Text(position.companyName)
+                        .font(.caption)
+                        .foregroundStyle(rowSubtext)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(CurrencyFormatter.formatUSD(position.currentValue))
+                        .font(.subheadline)
+                        .fontWeight(.bold)
+                        .foregroundStyle(rowText)
+                    HStack(spacing: 3) {
+                        Image(systemName: position.profitLoss >= 0 ? "arrow.up.right" : "arrow.down.right")
+                            .font(.caption2)
+                        Text(String(format: "%.1f%%", position.profitLossPercentage))
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                    }
+                    .foregroundStyle(position.profitLoss >= 0 ? AppTheme.successGreen : AppTheme.dangerRed)
+                }
             }
 
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(CurrencyFormatter.formatUSD(position.currentValue))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-
-                HStack(spacing: 4) {
-                    Image(systemName: position.profitLoss >= 0 ? "arrow.up.right" : "arrow.down.right")
-                        .font(.caption2)
-                    Text(String(format: "%.1f%%", position.profitLossPercentage))
-                        .font(.caption)
-                        .fontWeight(.medium)
-                }
-                .foregroundStyle(position.profitLoss >= 0 ? AppTheme.successGreen : AppTheme.dangerRed)
+            HStack {
+                Text(String(format: "%.4g acciones", position.shares))
+                    .font(.caption2)
+                    .foregroundStyle(rowDimtext)
+                Spacer()
+                Text("Inv. \(CurrencyFormatter.formatUSD(position.totalInvested))")
+                    .font(.caption2)
+                    .foregroundStyle(rowDimtext)
             }
         }
-        .padding()
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
+        .padding(16)
+        .background(colorScheme == .dark ? Color(hex: "#131720") : AppTheme.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.06), radius: 6, y: 2)
+    }
+
+    // MARK: - Logo helpers
+
+    @ViewBuilder
+    private func logoView(for position: StockPosition) -> some View {
+        if !position.logoDomain.isEmpty,
+           let url = URL(string: "https://logo.clearbit.com/\(position.logoDomain)") {
+            AsyncImage(url: url) { phase in
+                if case .success(let image) = phase {
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 38, height: 38)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    symbolBadge(for: position)
+                }
+            }
+            .frame(width: 38, height: 38)
+        } else {
+            symbolBadge(for: position)
+        }
+    }
+
+    private func symbolBadge(for position: StockPosition) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(AppTheme.accentBlue.opacity(0.2))
+                .frame(width: 38, height: 38)
+            Text(String(position.symbol.prefix(3)))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(AppTheme.accentBlue)
+        }
     }
 }

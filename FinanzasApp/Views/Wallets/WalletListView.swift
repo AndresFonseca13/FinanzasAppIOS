@@ -7,15 +7,18 @@ struct WalletListView: View {
     @State private var viewModel = WalletViewModel()
     @State private var showingAddWallet = false
     @State private var showingTransfer = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var totalBalance: Double {
+        viewModel.totalBalance(wallets)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    // Total Balance Card
                     totalBalanceCard
 
-                    // Wallets Grid
                     if wallets.isEmpty {
                         EmptyStateView(
                             icon: "wallet.pass",
@@ -26,7 +29,7 @@ struct WalletListView: View {
                         )
                         .frame(height: 250)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        LazyVStack(spacing: 12) {
                             ForEach(wallets) { wallet in
                                 NavigationLink(destination: WalletDetailView(wallet: wallet)) {
                                     walletCard(wallet)
@@ -37,6 +40,7 @@ struct WalletListView: View {
                         .padding(.horizontal)
                     }
                 }
+                .padding(.vertical)
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Billeteras")
@@ -73,49 +77,99 @@ struct WalletListView: View {
         }
     }
 
+    // MARK: - Total balance card
+
     private var totalBalanceCard: some View {
-        VStack(spacing: 8) {
-            Text("Balance Total")
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Balance total")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.8))
-            Text(CurrencyFormatter.format(viewModel.totalBalance(wallets)))
-                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white.opacity(0.55))
+
+            Text(CurrencyFormatter.format(totalBalance))
+                .font(.system(size: 38, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
-            Text("\(wallets.count) billeteras")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.6))
+
+            HStack(spacing: 6) {
+                Image(systemName: "wallet.pass.fill")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+                Text("\(wallets.count) \(wallets.count == 1 ? "billetera" : "billeteras") activa\(wallets.count == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.75))
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .background(AppTheme.gradientPrimary)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background {
+            if colorScheme == .dark {
+                Color(hex: "#131720")
+            } else {
+                AppTheme.gradientPrimary
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24))
         .padding(.horizontal)
     }
 
+    // MARK: - Wallet card
+
     private func walletCard(_ wallet: Wallet) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: wallet.icon)
-                    .font(.title3)
-                    .foregroundStyle(wallet.color)
+        let total = totalBalance
+        let ratio: Double = total > 0 ? min(max(wallet.balance / total, 0), 1.0) : 0
+        let percentage = total > 0 ? Int((wallet.balance / total * 100).rounded()) : 0
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(.white.opacity(0.15))
+                        .frame(width: 42, height: 42)
+                    Image(systemName: wallet.icon)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(wallet.name)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                    Text("\(percentage)% del total")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.75))
+                }
+
                 Spacer()
+
+                Text(CurrencyFormatter.format(wallet.balance))
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(wallet.balance >= 0 ? .white : AppTheme.dangerRed)
             }
 
-            Text(wallet.name)
-                .font(.subheadline)
-                .fontWeight(.medium)
-
-            Text(CurrencyFormatter.format(wallet.balance))
-                .font(.headline)
-                .fontWeight(.bold)
-                .foregroundStyle(wallet.balance >= 0 ? .primary : AppTheme.dangerRed)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(.white.opacity(0.15))
+                        .frame(height: 5)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(.white.opacity(0.9))
+                        .frame(width: geo.size.width * ratio, height: 5)
+                }
+            }
+            .frame(height: 5)
         }
-        .padding()
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: colorScheme == .dark
+                    ? [wallet.color.opacity(0.55), wallet.color.opacity(0.20)]
+                    : [wallet.color.opacity(0.85), wallet.color.opacity(0.55)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .background(colorScheme == .dark ? Color(hex: "#131720") : Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }
 

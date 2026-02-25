@@ -18,24 +18,36 @@ struct BudgetView: View {
     @Query private var allCategories: [Category]
     @Query private var allTransactions: [Transaction]
     @State private var selectedCategory: Category?
+    @Environment(\.colorScheme) private var colorScheme
 
-    // MARK: - Computed data
+    private var cardBackground: Color { colorScheme == .dark ? Color(hex: "#131720") : AppTheme.cardBackground }
+    private var cardText: Color { colorScheme == .dark ? .white : .primary }
+    private var cardSubtext: Color { colorScheme == .dark ? .white.opacity(0.7) : .secondary }
+    private var cardDimtext: Color { colorScheme == .dark ? .white.opacity(0.45) : Color.secondary.opacity(0.7) }
+    private var cardTrack: Color { colorScheme == .dark ? .white.opacity(0.10) : Color(.separator).opacity(0.5) }
+
+    // MARK: - Helpers
 
     private var expenseCategories: [Category] {
         allCategories.filter { $0.type == .gasto || $0.type == .ambos }
     }
 
-    private var currentMonthExpenses: [Transaction] {
-        let helper = DateHelper.shared
-        let start = helper.startOfMonth()
-        let end = helper.monthsAgo(-1, from: start)
-        return allTransactions.filter { $0.type == .gasto && $0.date >= start && $0.date < end }
-    }
-
     private func spentAmount(for category: Category) -> Double {
-        currentMonthExpenses
-            .filter { $0.category?.id == category.id }
-            .reduce(0) { $0 + $1.amount }
+        if category.budgetIsWeekly {
+            let calendar = Calendar.current
+            let today = calendar.startOfDay(for: .now)
+            guard let weekAgo = calendar.date(byAdding: .day, value: -6, to: today),
+                  let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return 0 }
+            return allTransactions
+                .filter { $0.type == .gasto && $0.date >= weekAgo && $0.date < tomorrow && $0.category?.id == category.id }
+                .reduce(0) { $0 + $1.amount }
+        } else {
+            let start = DateHelper.shared.startOfMonth()
+            guard let end = Calendar.current.date(byAdding: .month, value: 1, to: start) else { return 0 }
+            return allTransactions
+                .filter { $0.type == .gasto && $0.date >= start && $0.date < end && $0.category?.id == category.id }
+                .reduce(0) { $0 + $1.amount }
+        }
     }
 
     private func status(spent: Double, budget: Double?) -> BudgetStatus {
@@ -52,10 +64,7 @@ struct BudgetView: View {
             let spentB = spentAmount(for: b)
             let statusA = status(spent: spentA, budget: a.budget)
             let statusB = status(spent: spentB, budget: b.budget)
-
             if statusA != statusB { return statusA < statusB }
-
-            // Same status: sort by % used descending for budget categories
             if let bA = a.budget, let bB = b.budget, bA > 0, bB > 0 {
                 return (spentA / bA) > (spentB / bB)
             }
@@ -63,18 +72,16 @@ struct BudgetView: View {
         }
     }
 
+    private var categoriesWithBudget: Int {
+        expenseCategories.filter { $0.budget != nil }.count
+    }
+
     private var totalBudgeted: Double {
         expenseCategories.compactMap { $0.budget }.reduce(0, +)
     }
 
-    private var totalSpentOnBudgeted: Double {
-        expenseCategories
-            .filter { $0.budget != nil }
-            .reduce(0) { $0 + spentAmount(for: $1) }
-    }
-
-    private var categoriesWithBudget: Int {
-        expenseCategories.filter { $0.budget != nil }.count
+    private var totalSpent: Double {
+        expenseCategories.filter { $0.budget != nil }.reduce(0) { $0 + spentAmount(for: $1) }
     }
 
     // MARK: - Body
@@ -87,8 +94,17 @@ struct BudgetView: View {
                 } else {
                     emptyStateHint
                 }
-
-                categoryList
+                LazyVStack(spacing: 12) {
+                    ForEach(sortedCategories) { category in
+                        let spent = spentAmount(for: category)
+                        let st = status(spent: spent, budget: category.budget)
+                        Button { selectedCategory = category } label: {
+                            budgetCard(category: category, spent: spent, status: st)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
             }
             .padding(.vertical)
         }
@@ -102,155 +118,153 @@ struct BudgetView: View {
     // MARK: - Summary card
 
     private var summaryCard: some View {
-        VStack(spacing: 16) {
-            HStack {
-                Text(DateHelper.monthYearFormatter.string(from: .now).capitalized)
-                    .font(.headline)
-                Spacer()
-                Text("\(categoriesWithBudget) categoría\(categoriesWithBudget == 1 ? "" : "s")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 0) {
-                summaryColumn(title: "Presupuestado", value: CurrencyFormatter.format(totalBudgeted))
-                Divider().frame(height: 40)
-                summaryColumn(title: "Gastado", value: CurrencyFormatter.format(totalSpentOnBudgeted))
-                Divider().frame(height: 40)
-                let remaining = totalBudgeted - totalSpentOnBudgeted
-                summaryColumn(
-                    title: remaining >= 0 ? "Disponible" : "Excedido",
-                    value: CurrencyFormatter.format(abs(remaining)),
-                    valueColor: remaining >= 0 ? AppTheme.successGreen : AppTheme.dangerRed
-                )
-            }
-
-            if totalBudgeted > 0 {
-                let ratio = min(totalSpentOnBudgeted / totalBudgeted, 1.0)
-                let overBudget = totalSpentOnBudgeted > totalBudgeted
-                let progressColor: Color = overBudget ? AppTheme.dangerRed
-                    : ratio >= 0.7 ? AppTheme.warningOrange
-                    : AppTheme.successGreen
-
-                VStack(spacing: 6) {
-                    ProgressView(value: ratio)
-                        .tint(progressColor)
-                        .scaleEffect(x: 1, y: 1.5)
-
-                    HStack {
-                        Text("0%")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(Int(min((totalSpentOnBudgeted / totalBudgeted) * 100, 999)))% del total")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(progressColor)
-                        Spacer()
-                        Text("100%")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .padding()
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
-        .padding(.horizontal)
-    }
-
-    private func summaryColumn(title: String, value: String, valueColor: Color = .primary) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Resumen general")
                 .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(valueColor)
-                .minimumScaleFactor(0.7)
-                .lineLimit(1)
-            Text(title)
+                .foregroundStyle(.white.opacity(0.65))
+
+            let remaining = totalBudgeted - totalSpent
+            let ratio = totalBudgeted > 0 ? min(totalSpent / totalBudgeted, 1.0) : 0
+            let progressColor: Color = remaining < 0 ? AppTheme.dangerRed
+                : ratio >= 0.7 ? AppTheme.warningOrange
+                : AppTheme.successGreen
+
+            Text(CurrencyFormatter.format(totalSpent))
+                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            Text("de \(CurrencyFormatter.format(totalBudgeted)) presupuestado")
                 .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
+                .foregroundStyle(.white.opacity(0.65))
 
-    // MARK: - Category list
-
-    private var categoryList: some View {
-        VStack(spacing: 0) {
-            ForEach(sortedCategories) { category in
-                let spent = spentAmount(for: category)
-                let st = status(spent: spent, budget: category.budget)
-
-                Button { selectedCategory = category } label: {
-                    budgetRow(category: category, spent: spent, status: st)
+            VStack(spacing: 8) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(.white.opacity(0.18))
+                            .frame(height: 8)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(progressColor)
+                            .frame(width: geo.size.width * ratio, height: 8)
+                    }
                 }
-                .buttonStyle(.plain)
+                .frame(height: 8)
 
-                if category.id != sortedCategories.last?.id {
-                    Divider().padding(.leading, 72)
+                HStack {
+                    Text(remaining >= 0 ? "Disponible" : "Excedido")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.65))
+                    Spacer()
+                    Text(CurrencyFormatter.format(abs(remaining)))
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(progressColor)
                 }
             }
         }
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+        .padding(20)
+        .background {
+            if colorScheme == .dark {
+                Color(hex: "#131720")
+            } else {
+                AppTheme.gradientPrimary
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal)
     }
 
-    @ViewBuilder
-    private func budgetRow(category: Category, spent: Double, status: BudgetStatus) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: category.icon)
-                    .font(.system(size: 18))
-                    .frame(width: 44, height: 44)
-                    .background(category.color.opacity(0.15))
-                    .foregroundStyle(category.color)
-                    .clipShape(Circle())
+    // MARK: - Budget card
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(category.name)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-
-                    if let budget = category.budget {
-                        Text("\(CurrencyFormatter.format(spent)) / \(CurrencyFormatter.format(budget))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Gastado: \(CurrencyFormatter.format(spent))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+    private func budgetCard(category: Category, spent: Double, status: BudgetStatus) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Header
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(category.color.opacity(0.18))
+                        .frame(width: 38, height: 38)
+                    Image(systemName: category.icon)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(category.color)
                 }
-
+                Text(category.name)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(cardText)
                 Spacer()
-
-                if let budget = category.budget, budget > 0 {
-                    Text("\(Int((spent / budget) * 100))%")
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(status.color)
-                } else {
-                    Image(systemName: "plus.circle")
-                        .foregroundStyle(AppTheme.accentBlue)
+                // Period badge
+                if category.budget != nil {
+                    Text(category.budgetIsWeekly ? "Semanal" : "Mensual")
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .foregroundStyle(cardSubtext)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule()
+                                .fill(cardTrack)
+                        )
+                }
+                if category.budget == nil {
+                    Image(systemName: "plus.circle.fill")
+                        .foregroundStyle(AppTheme.accentBlue.opacity(0.8))
+                        .font(.system(size: 20))
                 }
             }
 
             if let budget = category.budget, budget > 0 {
-                ProgressView(value: min(spent / budget, 1.0))
-                    .tint(status.color)
-                    .padding(.leading, 56)
+                // Amounts
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    Text(CurrencyFormatter.format(spent))
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(cardText)
+                    Text("/ \(CurrencyFormatter.format(budget))")
+                        .font(.caption)
+                        .foregroundStyle(cardDimtext)
+                }
+
+                // Progress bar
+                let ratio = min(spent / budget, 1.0)
+                VStack(spacing: 6) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(cardTrack)
+                                .frame(height: 6)
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(status.color)
+                                .frame(width: geo.size.width * ratio, height: 6)
+                        }
+                    }
+                    .frame(height: 6)
+
+                    // Disponible
+                    let available = budget - spent
+                    HStack {
+                        Text(available >= 0 ? "Disponible" : "Excedido")
+                            .font(.caption2)
+                            .foregroundStyle(cardDimtext)
+                        Spacer()
+                        Text(CurrencyFormatter.format(abs(available)))
+                            .font(.caption2)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(status.color)
+                    }
+                }
+            } else {
+                Text("Sin presupuesto · Gastado \(CurrencyFormatter.format(spent))")
+                    .font(.caption)
+                    .foregroundStyle(cardDimtext)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 12)
+        .padding(16)
+        .background(cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: colorScheme == .dark ? .clear : .black.opacity(0.06), radius: 6, y: 2)
     }
 
-    // MARK: - Empty state hint
+    // MARK: - Empty state
 
     private var emptyStateHint: some View {
         VStack(spacing: 12) {
@@ -259,7 +273,7 @@ struct BudgetView: View {
                 .foregroundStyle(AppTheme.accentBlue.opacity(0.7))
             Text("Sin presupuestos configurados")
                 .font(.headline)
-            Text("Toca cualquier categoría para asignarle un límite mensual de gasto.")
+            Text("Toca cualquier categoría para asignarle un límite de gasto.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
