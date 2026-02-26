@@ -23,6 +23,7 @@ final class Category {
     var colorHex: String
     var type: CategoryType
     var budget: Double? = nil
+    var budgetIsWeekly: Bool = false
 
     @Relationship(deleteRule: .nullify, inverse: \Transaction.category)
     var transactions: [Transaction]?

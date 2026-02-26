@@ -23,21 +23,49 @@ struct AddTransactionView: View {
 
     @FocusState private var amountFocused: Bool
 
+    // Confirmation
+    @State private var showConfirmation    = false
+    @State private var cardScale: CGFloat  = 0.82
+    @State private var cardOpacity: Double = 0
+    @State private var iconScale: CGFloat  = 0.3
+    @State private var dotRadius: CGFloat  = 26
+    @State private var dotOpacity: Double  = 0
+    @State private var savedAmount: Double = 0
+
+    // MARK: - Thousands formatter
+
+    private static let groupFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle    = .decimal
+        f.groupingSeparator = "."
+        f.maximumFractionDigits = 0
+        return f
+    }()
+
+    private static func fmtInput(_ raw: String) -> String {
+        let digits = raw.filter { $0.isNumber }
+        guard !digits.isEmpty, let v = Int(digits) else { return digits }
+        return groupFormatter.string(from: NSNumber(value: v)) ?? digits
+    }
+
+    // MARK: - Init
+
     init(transactionToEdit: Transaction? = nil, defaultType: TransactionType = .gasto) {
         self.transactionToEdit = transactionToEdit
         if let t = transactionToEdit {
-            _type            = State(initialValue: t.type)
-            let fmt          = t.amount.truncatingRemainder(dividingBy: 1) == 0
-                               ? String(Int(t.amount)) : String(t.amount)
-            _amount          = State(initialValue: fmt)
+            _type             = State(initialValue: t.type)
+            let raw           = Int(t.amount)
+            let formatted     = AddTransactionView.groupFormatter.string(from: NSNumber(value: raw))
+                                ?? String(raw)
+            _amount           = State(initialValue: formatted)
             _selectedCategory = State(initialValue: t.category)
             _selectedWallet   = State(initialValue: t.wallet)
             _descriptionText  = State(initialValue: t.descriptionText)
             _date             = State(initialValue: t.date)
             _note             = State(initialValue: t.note)
         } else {
-            _type            = State(initialValue: defaultType)
-            _amount          = State(initialValue: "")
+            _type             = State(initialValue: defaultType)
+            _amount           = State(initialValue: "")
             _selectedCategory = State(initialValue: nil)
             _selectedWallet   = State(initialValue: nil)
             _descriptionText  = State(initialValue: "")
@@ -51,11 +79,13 @@ struct AddTransactionView: View {
     private var accentColor: Color {
         type == .ingreso ? AppTheme.successGreen : AppTheme.dangerRed
     }
-
     private var accentGradient: LinearGradient {
         type == .ingreso ? AppTheme.gradientGreen : AppTheme.gradientRed
     }
-
+    private var amountDouble: Double? {
+        let digits = amount.filter { $0.isNumber }
+        return Double(digits)
+    }
     private var filteredCategories: [Category] {
         categories.filter {
             $0.type == .ambos ||
@@ -63,12 +93,10 @@ struct AddTransactionView: View {
             (type == .ingreso && $0.type == .ingreso)
         }
     }
-
     private var isValid: Bool {
-        guard let v = Double(amount), v > 0 else { return false }
+        guard let v = amountDouble, v > 0 else { return false }
         return !descriptionText.trimmingCharacters(in: .whitespaces).isEmpty && selectedWallet != nil
     }
-
     private var preferredScheme: ColorScheme? {
         switch themeMode {
         case "dark":  return .dark
@@ -83,31 +111,17 @@ struct AddTransactionView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // 1 · Type toggle
-                    typeToggle
-                        .padding(.horizontal, 20)
-
-                    // 2 · Amount + description
-                    amountCard
-                        .padding(.horizontal, 20)
-
-                    // 3 · Category scroll (edge-to-edge)
+                    typeToggle.padding(.horizontal, 20)
+                    amountCard.padding(.horizontal, 20)
                     categorySection
-
-                    // 4 · Wallet
                     VStack(alignment: .leading, spacing: 10) {
-                        sectionLabel("BILLETERA")
-                        walletCard
-                            .padding(.horizontal, 20)
+                        sectionLabel("BILLETERA").padding(.horizontal, 20)
+                        walletCard.padding(.horizontal, 20)
                     }
-
-                    // 5 · Date + note
                     VStack(alignment: .leading, spacing: 10) {
-                        sectionLabel("DETALLES")
-                        detailsCard
-                            .padding(.horizontal, 20)
+                        sectionLabel("DETALLES").padding(.horizontal, 20)
+                        detailsCard.padding(.horizontal, 20)
                     }
-
                     Spacer(minLength: 96)
                 }
                 .padding(.top, 12)
@@ -118,6 +132,7 @@ struct AddTransactionView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancelar") { dismiss() }
+                        .disabled(showConfirmation)
                 }
             }
             .onChange(of: type) { _, _ in
@@ -126,7 +141,12 @@ struct AddTransactionView: View {
                     selectedCategory = nil
                 }
             }
+            .onChange(of: amount) { _, new in
+                let fmt = Self.fmtInput(new)
+                if fmt != new { amount = fmt }
+            }
             .safeAreaInset(edge: .bottom) { saveButton }
+            .overlay { if showConfirmation { confirmationOverlay } }
         }
         .preferredColorScheme(preferredScheme)
     }
@@ -150,10 +170,8 @@ struct AddTransactionView: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { type = t }
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 15, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                Text(label).font(.system(size: 15, weight: .semibold))
             }
             .foregroundStyle(selected ? .white : .secondary)
             .frame(maxWidth: .infinity)
@@ -168,13 +186,11 @@ struct AddTransactionView: View {
 
     private var amountCard: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Amount row
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("$")
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .foregroundStyle(accentColor.opacity(0.55))
                     .padding(.bottom, 2)
-
                 TextField("0", text: $amount)
                     .keyboardType(.numberPad)
                     .font(.system(size: 52, weight: .bold, design: .rounded))
@@ -188,12 +204,8 @@ struct AddTransactionView: View {
             .padding(.bottom, 16)
             .onTapGesture { amountFocused = true }
 
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 1)
-                .padding(.horizontal, 20)
+            Rectangle().fill(Color(.separator)).frame(height: 1).padding(.horizontal, 20)
 
-            // Description
             TextField(
                 type == .ingreso ? "¿De dónde viene?" : "¿En qué lo gastaste?",
                 text: $descriptionText
@@ -208,18 +220,14 @@ struct AddTransactionView: View {
         .animation(.easeInOut(duration: 0.25), value: type)
     }
 
-    // MARK: - Category section
+    // MARK: - Category
 
     private var categorySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionLabel("CATEGORÍA")
-                .padding(.horizontal, 20)
-
+            sectionLabel("CATEGORÍA").padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(filteredCategories) { cat in
-                        categoryChip(cat)
-                    }
+                    ForEach(filteredCategories) { cat in categoryChip(cat) }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 2)
@@ -235,17 +243,12 @@ struct AddTransactionView: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: cat.icon)
-                    .font(.system(size: 13, weight: .medium))
-                Text(cat.name)
-                    .font(.system(size: 13, weight: .medium))
+                Image(systemName: cat.icon).font(.system(size: 13, weight: .medium))
+                Text(cat.name).font(.system(size: 13, weight: .medium))
             }
             .foregroundStyle(selected ? .white : cat.color)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(
-                Capsule().fill(selected ? cat.color : cat.color.opacity(0.13))
-            )
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Capsule().fill(selected ? cat.color : cat.color.opacity(0.13)))
             .scaleEffect(selected ? 1.04 : 1.0)
         }
         .buttonStyle(.plain)
@@ -257,9 +260,7 @@ struct AddTransactionView: View {
         VStack(spacing: 0) {
             ForEach(Array(wallets.enumerated()), id: \.element.id) { idx, wallet in
                 walletRow(wallet)
-                if idx < wallets.count - 1 {
-                    Divider().padding(.leading, 70)
-                }
+                if idx < wallets.count - 1 { Divider().padding(.leading, 70) }
             }
         }
         .background(AppTheme.cardBackground)
@@ -275,30 +276,22 @@ struct AddTransactionView: View {
             HStack(spacing: 14) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
-                        .fill(wallet.color.opacity(0.15))
-                        .frame(width: 38, height: 38)
+                        .fill(wallet.color.opacity(0.15)).frame(width: 38, height: 38)
                     Image(systemName: wallet.icon)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(wallet.color)
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(wallet.color)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(wallet.name)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    Text(CurrencyFormatter.format(wallet.balance))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(wallet.name).font(.subheadline).fontWeight(.medium)
+                    Text(CurrencyFormatter.format(wallet.balance)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(accentColor)
-                        .font(.title3)
+                        .foregroundStyle(accentColor).font(.title3)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 18).padding(.vertical, 12)
             .background(selected ? accentColor.opacity(0.07) : Color.clear)
             .contentShape(Rectangle())
         }
@@ -311,34 +304,21 @@ struct AddTransactionView: View {
     private var detailsCard: some View {
         VStack(spacing: 0) {
             HStack {
-                Image(systemName: "calendar")
-                    .foregroundStyle(accentColor)
-                    .frame(width: 22)
-                Text("Fecha")
-                    .font(.subheadline)
+                Image(systemName: "calendar").foregroundStyle(accentColor).frame(width: 22)
+                Text("Fecha").font(.subheadline)
                 Spacer()
-                DatePicker("", selection: $date, displayedComponents: .date)
-                    .labelsHidden()
+                DatePicker("", selection: $date, displayedComponents: .date).labelsHidden()
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 18).padding(.vertical, 14)
 
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 1)
-                .padding(.leading, 58)
+            Rectangle().fill(Color(.separator)).frame(height: 1).padding(.leading, 58)
 
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "note.text")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22)
-                    .padding(.top, 2)
+                Image(systemName: "note.text").foregroundStyle(.secondary).frame(width: 22).padding(.top, 2)
                 TextField("Nota adicional (opcional)", text: $note, axis: .vertical)
-                    .font(.subheadline)
-                    .lineLimit(1...3)
+                    .font(.subheadline).lineLimit(1...3)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 18).padding(.vertical, 14)
         }
         .background(AppTheme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -352,24 +332,125 @@ struct AddTransactionView: View {
             HStack(spacing: 8) {
                 Image(systemName: type == .ingreso ? "arrow.up.right" : "arrow.down.right")
                     .font(.system(size: 14, weight: .bold))
-                Text(isEditing ? "Guardar cambios"
-                     : (type == .ingreso ? "Guardar Ingreso" : "Guardar Gasto"))
+                Text(isEditing ? "Guardar cambios" : (type == .ingreso ? "Guardar Ingreso" : "Guardar Gasto"))
                     .font(.headline)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(accentGradient)
-            )
+            .background(RoundedRectangle(cornerRadius: 16).fill(accentGradient))
             .opacity(isValid ? 1 : 0.5)
         }
-        .disabled(!isValid)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .disabled(!isValid || showConfirmation)
+        .padding(.horizontal, 20).padding(.vertical, 12)
         .background(.ultraThinMaterial)
         .animation(.easeInOut(duration: 0.2), value: type)
+    }
+
+    // MARK: - Confirmation overlay
+
+    private var confirmationOverlay: some View {
+        ZStack {
+            // Blurred backdrop
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .ignoresSafeArea()
+                .opacity(cardOpacity)
+
+            // Floating card
+            VStack(spacing: 28) {
+                // Icon with radiating dots
+                ZStack {
+                    // Radiating dots (3, 120° apart)
+                    ForEach(0..<3) { i in
+                        Circle()
+                            .fill(accentColor.opacity(0.45))
+                            .frame(width: 7, height: 7)
+                            .offset(y: -dotRadius)
+                            .rotationEffect(.degrees(Double(i) * 120))
+                            .opacity(dotOpacity)
+                    }
+
+                    // Icon background
+                    Circle()
+                        .fill(accentColor.opacity(0.12))
+                        .frame(width: 90, height: 90)
+
+                    // Category or type icon
+                    Image(systemName: selectedCategory?.icon ?? (type == .ingreso ? "arrow.up.right" : "arrow.down.right"))
+                        .font(.system(size: 34, weight: .medium))
+                        .foregroundStyle(accentColor)
+
+                    // Checkmark badge
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.white)
+                        .background(Circle().fill(accentColor).frame(width: 22, height: 22))
+                        .offset(x: 30, y: -30)
+                }
+                .scaleEffect(iconScale)
+
+                // Text details
+                VStack(spacing: 10) {
+                    Text(type == .ingreso ? "Ingreso registrado" : "Gasto registrado")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .kerning(0.5)
+
+                    Text("$\(amount)")
+                        .font(.system(size: 42, weight: .bold, design: .rounded))
+                        .foregroundStyle(accentColor)
+
+                    if !descriptionText.isEmpty {
+                        Text(descriptionText)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                    }
+
+                    if let cat = selectedCategory {
+                        HStack(spacing: 6) {
+                            Image(systemName: cat.icon).font(.caption)
+                            Text(cat.name).font(.subheadline)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(Capsule().fill(cat.color.opacity(0.12)))
+                    }
+                }
+            }
+            .padding(40)
+            .background(
+                RoundedRectangle(cornerRadius: 28)
+                    .fill(AppTheme.cardBackground)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.4 : 0.1), radius: 30, y: 10)
+            )
+            .padding(.horizontal, 32)
+            .scaleEffect(cardScale)
+            .opacity(cardOpacity)
+        }
+        .onAppear { animateConfirmationIn() }
+    }
+
+    private func animateConfirmationIn() {
+        // Card appears
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.7)) {
+            cardScale   = 1.0
+            cardOpacity = 1.0
+        }
+        // Icon bounces
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.52).delay(0.08)) {
+            iconScale = 1.0
+        }
+        // Dots radiate and fade
+        withAnimation(.easeOut(duration: 0.5).delay(0.15)) {
+            dotRadius  = 58
+            dotOpacity = 0.6
+        }
+        withAnimation(.easeIn(duration: 0.35).delay(0.55)) {
+            dotOpacity = 0
+        }
+        // Auto dismiss
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { dismiss() }
     }
 
     // MARK: - Helpers
@@ -381,10 +462,10 @@ struct AddTransactionView: View {
             .kerning(1.5)
     }
 
-    // MARK: - Save logic
+    // MARK: - Save
 
     private func saveTransaction() {
-        guard let amountValue = Double(amount) else { return }
+        guard let amountValue = amountDouble else { return }
 
         if isEditing, let t = transactionToEdit {
             t.type            = type
@@ -395,7 +476,7 @@ struct AddTransactionView: View {
             t.date            = date
             t.note            = note
         } else {
-            let transaction = Transaction(
+            modelContext.insert(Transaction(
                 type:            type,
                 amount:          amountValue,
                 category:        selectedCategory,
@@ -403,14 +484,15 @@ struct AddTransactionView: View {
                 descriptionText: descriptionText,
                 date:            date,
                 note:            note
-            )
-            modelContext.insert(transaction)
+            ))
         }
         try? modelContext.save()
 
         if type == .gasto {
             NotificationService.checkBudgetsIfNeeded(context: modelContext)
         }
-        dismiss()
+
+        savedAmount = amountValue
+        withAnimation { showConfirmation = true }
     }
 }

@@ -9,6 +9,7 @@ struct SetBudgetView: View {
     let currentSpent: Double
 
     @State private var amount: String
+    @State private var isWeekly: Bool
     @State private var showingRemoveConfirmation = false
 
     init(category: Category, currentSpent: Double) {
@@ -19,6 +20,7 @@ struct SetBudgetView: View {
         } else {
             _amount = State(initialValue: "")
         }
+        _isWeekly = State(initialValue: category.budgetIsWeekly)
     }
 
     private var isValid: Bool {
@@ -42,7 +44,7 @@ struct SetBudgetView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(category.name)
                                 .font(.headline)
-                            Text("Gasto este mes: \(CurrencyFormatter.format(currentSpent))")
+                            Text("Gastado: \(CurrencyFormatter.format(currentSpent))")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -51,8 +53,19 @@ struct SetBudgetView: View {
                     .listRowBackground(Color.clear)
                 }
 
+                // Period selector
+                Section("Período") {
+                    Picker("Período", selection: $isWeekly) {
+                        Text("Mensual").tag(false)
+                        Text("Semanal").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                }
+
                 // Budget amount
-                Section("Presupuesto mensual") {
+                Section(isWeekly ? "Presupuesto semanal" : "Presupuesto mensual") {
                     HStack {
                         Text("$")
                             .font(.title2)
@@ -65,7 +78,7 @@ struct SetBudgetView: View {
                     }
                 }
 
-                // Remove budget (only shown if already has one)
+                // Remove budget
                 if category.budget != nil {
                     Section {
                         Button(role: .destructive) {
@@ -104,12 +117,14 @@ struct SetBudgetView: View {
     private func saveBudget() {
         guard let value = Double(amount), value > 0 else { return }
         category.budget = value
+        category.budgetIsWeekly = isWeekly
         try? modelContext.save()
         dismiss()
     }
 
     private func removeBudget() {
         category.budget = nil
+        category.budgetIsWeekly = false
         try? modelContext.save()
         dismiss()
     }

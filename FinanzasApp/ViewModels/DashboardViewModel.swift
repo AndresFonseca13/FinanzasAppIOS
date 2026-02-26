@@ -28,6 +28,24 @@ final class DashboardViewModel {
         Array(transactions.sorted { $0.date > $1.date }.prefix(count))
     }
 
+    func weeklyData(_ transactions: [Transaction]) -> [(day: String, income: Double, expenses: Double)] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let daySymbols = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
+        var result: [(day: String, income: Double, expenses: Double)] = []
+
+        for i in (0..<7).reversed() {
+            guard let dayStart = calendar.date(byAdding: .day, value: -i, to: today),
+                  let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { continue }
+            let dayTx = transactions.filter { $0.date >= dayStart && $0.date < dayEnd }
+            let income = dayTx.filter { $0.type == .ingreso }.reduce(0.0) { $0 + $1.amount }
+            let expenses = dayTx.filter { $0.type == .gasto }.reduce(0.0) { $0 + $1.amount }
+            let weekday = calendar.component(.weekday, from: dayStart)
+            result.append((daySymbols[weekday - 1], income, expenses))
+        }
+        return result
+    }
+
     func monthlyData(_ transactions: [Transaction], months: Int = 6) -> [(month: String, income: Double, expenses: Double)] {
         let calendar = Calendar.current
         var result: [(month: String, income: Double, expenses: Double)] = []

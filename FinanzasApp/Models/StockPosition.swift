@@ -11,6 +11,7 @@ final class StockPosition {
     var currentPrice: Double
     var purchaseDate: Date
     var note: String
+    var logoDomain: String = ""
 
     init(
         symbol: String,

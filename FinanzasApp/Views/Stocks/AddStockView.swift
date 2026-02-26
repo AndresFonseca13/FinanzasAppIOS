@@ -26,6 +26,23 @@ struct AddStockView: View {
     @State private var lookupError: String? = nil
     @State private var symbolTask: Task<Void, Never>? = nil
 
+    // Confirmation overlay
+    @State private var showConfirmation  = false
+    @State private var logoScale         = 0.0
+    @State private var logoOpacity       = 0.0
+    @State private var ringScale         = 0.8
+    @State private var ringOpacity       = 0.0
+    @State private var textOpacity       = 0.0
+    @State private var metricsOpacity    = 0.0
+    // Captured values for overlay display
+    @State private var confirmedSymbol   = ""
+    @State private var confirmedName     = ""
+    @State private var confirmedShares   = 0.0
+    @State private var confirmedInvested = 0.0
+    @State private var confirmedPL       = 0.0
+    @State private var confirmedPLPct    = 0.0
+    @State private var confirmedDomain   = ""
+
     // MARK: - Computed
 
     private var sharesVal: Double        { Double(shares) ?? 0 }
@@ -50,45 +67,52 @@ struct AddStockView: View {
     // MARK: - Body
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    symbolSection
-                    if stockFound {
-                        companyCard
-                            .transition(.asymmetric(
-                                insertion: .push(from: .top).combined(with: .opacity),
-                                removal: .opacity
-                            ))
-                        positionCard
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        detailsCard
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        ZStack {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        symbolSection
+                        if stockFound {
+                            companyCard
+                                .transition(.asymmetric(
+                                    insertion: .push(from: .top).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                            positionCard
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            detailsCard
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+                        if isValid {
+                            summaryCard
+                                .transition(.opacity)
+                        }
+                        Spacer(minLength: 88)
                     }
-                    if isValid {
-                        summaryCard
-                            .transition(.opacity)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.82), value: stockFound)
+                    .animation(.easeInOut(duration: 0.25), value: isValid)
+                }
+                .background(Color(.systemGroupedBackground))
+                .navigationTitle("Nueva Posición")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancelar") { dismiss() }
                     }
-                    Spacer(minLength: 88)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .animation(.spring(response: 0.4, dampingFraction: 0.82), value: stockFound)
-                .animation(.easeInOut(duration: 0.25), value: isValid)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Nueva Posición")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancelar") { dismiss() }
+                .safeAreaInset(edge: .bottom) {
+                    if isValid { saveButton }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                if isValid { saveButton }
+            .preferredColorScheme(preferredScheme)
+
+            // Confirmation overlay on top
+            if showConfirmation {
+                confirmationOverlay
             }
         }
-        .preferredColorScheme(preferredScheme)
     }
 
     // MARK: - Symbol section
@@ -390,6 +414,186 @@ struct AddStockView: View {
         .background(.ultraThinMaterial)
     }
 
+    // MARK: - Confirmation overlay
+
+    private var confirmationOverlay: some View {
+        ZStack {
+            // Solid dark backdrop — fully opaque for maximum contrast
+            Color(hex: "#080C14")
+                .ignoresSafeArea()
+                .transition(.opacity)
+
+            VStack(spacing: 28) {
+
+                // Logo with pulsing ring
+                ZStack {
+                    // Expanding ring
+                    Circle()
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 1.5)
+                        .frame(width: 136, height: 136)
+                        .scaleEffect(ringScale)
+                        .opacity(ringOpacity)
+
+                    // Outer glow ring
+                    Circle()
+                        .strokeBorder(AppTheme.accentBlue.opacity(0.25), lineWidth: 0.8)
+                        .frame(width: 120, height: 120)
+                        .scaleEffect(ringScale * 0.92)
+                        .opacity(ringOpacity * 0.6)
+
+                    // Logo
+                    confirmationLogoView
+                        .frame(width: 96, height: 96)
+                        .scaleEffect(logoScale)
+                        .opacity(logoOpacity)
+                }
+
+                // Text block
+                VStack(spacing: 6) {
+                    Text("POSICIÓN REGISTRADA")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .kerning(2.8)
+
+                    Text(confirmedSymbol)
+                        .font(.system(size: 48, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+
+                    Text(confirmedName)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
+                        .padding(.horizontal, 32)
+                }
+                .opacity(textOpacity)
+
+                // Metrics row
+                HStack(spacing: 10) {
+                    confirmationChip(
+                        label: "ACCIONES",
+                        value: String(format: "%.4g", confirmedShares),
+                        color: .white
+                    )
+                    confirmationChip(
+                        label: "INVERTIDO",
+                        value: CurrencyFormatter.formatUSD(confirmedInvested),
+                        color: AppTheme.accentBlue
+                    )
+                    let sign = confirmedPL >= 0 ? "+" : ""
+                    confirmationChip(
+                        label: "GANANCIA",
+                        value: "\(sign)\(String(format: "%.1f%%", confirmedPLPct))",
+                        color: confirmedPL >= 0 ? AppTheme.successGreen : AppTheme.dangerRed
+                    )
+                }
+                .padding(.horizontal, 28)
+                .opacity(metricsOpacity)
+            }
+        }
+    }
+
+    private func confirmationChip(label: String, value: String, color: Color) -> some View {
+        VStack(spacing: 5) {
+            Text(label)
+                .font(.system(size: 8, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.4))
+                .kerning(1.2)
+            Text(value)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 13)
+        .background(.white.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(.white.opacity(0.08), lineWidth: 0.5)
+        )
+    }
+
+    // MARK: - Confirmation logo helpers
+
+    @ViewBuilder
+    private var confirmationLogoView: some View {
+        if let fmpURL = URL(string: "https://financialmodelingprep.com/image-stock/\(confirmedSymbol).png") {
+            AsyncImage(url: fmpURL) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                case .failure:
+                    confirmationClearbitOrBadge
+                default:
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(Color.white.opacity(0.08))
+                }
+            }
+        } else {
+            confirmationClearbitOrBadge
+        }
+    }
+
+    @ViewBuilder
+    private var confirmationClearbitOrBadge: some View {
+        if !confirmedDomain.isEmpty,
+           let url = URL(string: "https://logo.clearbit.com/\(confirmedDomain)") {
+            AsyncImage(url: url) { phase in
+                if case .success(let img) = phase {
+                    img.resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                } else {
+                    confirmationSymbolBadge
+                }
+            }
+        } else {
+            confirmationSymbolBadge
+        }
+    }
+
+    private var confirmationSymbolBadge: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 22)
+                .fill(AppTheme.accentBlue.opacity(0.25))
+            Text(String(confirmedSymbol.prefix(4)))
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.white)
+        }
+    }
+
+    // MARK: - Confirmation animation
+
+    private func animateConfirmationIn() {
+        // Logo bounces in with dramatic overshoot
+        withAnimation(.spring(response: 0.52, dampingFraction: 0.52)) {
+            logoScale   = 1.0
+            logoOpacity = 1.0
+        }
+        // Ring expands outward and fades away
+        withAnimation(.easeOut(duration: 0.75).delay(0.08)) {
+            ringScale   = 1.55
+            ringOpacity = 0.7
+        }
+        withAnimation(.easeIn(duration: 0.45).delay(0.72)) {
+            ringOpacity = 0
+        }
+        // Text slides in
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.78).delay(0.18)) {
+            textOpacity = 1.0
+        }
+        // Metrics pop up last
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.75).delay(0.34)) {
+            metricsOpacity = 1.0
+        }
+        // Auto-dismiss
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            dismiss()
+        }
+    }
+
     // MARK: - Lookup logic
 
     private func scheduleLookup(for newSymbol: String) {
@@ -432,8 +636,22 @@ struct AddStockView: View {
               let sharesDouble = Double(shares),
               let purchasePriceDouble = Double(purchasePrice.replacingOccurrences(of: ",", with: ".")) else { return }
 
+        let investedAmt = sharesDouble * purchasePriceDouble
+        let currentVal  = sharesDouble * price
+        let pl          = currentVal - investedAmt
+        let plPct       = investedAmt > 0 ? (pl / investedAmt) * 100 : 0
+
+        // Capture values for confirmation overlay before any state resets
+        confirmedSymbol   = symbol.uppercased().trimmingCharacters(in: .whitespaces)
+        confirmedName     = companyName
+        confirmedShares   = sharesDouble
+        confirmedInvested = investedAmt
+        confirmedPL       = pl
+        confirmedPLPct    = plPct
+        confirmedDomain   = logoDomain
+
         let position = StockPosition(
-            symbol:        symbol.uppercased().trimmingCharacters(in: .whitespaces),
+            symbol:        confirmedSymbol,
             companyName:   companyName,
             shares:        sharesDouble,
             purchasePrice: purchasePriceDouble,
@@ -444,6 +662,10 @@ struct AddStockView: View {
         position.logoDomain = logoDomain
         modelContext.insert(position)
         try? modelContext.save()
-        dismiss()
+
+        withAnimation(.easeIn(duration: 0.2)) {
+            showConfirmation = true
+        }
+        animateConfirmationIn()
     }
 }
