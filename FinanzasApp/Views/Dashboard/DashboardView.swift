@@ -12,6 +12,7 @@ struct DashboardView: View {
     @State private var showingAddTransaction = false
     @State private var showingSettings = false
     @State private var selectedDay: String? = nil
+    @Binding var selectedTab: Int
     @Environment(\.colorScheme) private var colorScheme
     private let refreshTimer = Timer.publish(every: 600, on: .main, in: .common).autoconnect()
 
@@ -303,6 +304,19 @@ struct DashboardView: View {
         )
     }
 
+    // MARK: - Dashboard Card Theme Helpers
+
+    private var dcBg:     Color { colorScheme == .dark ? Color(hex: "#0D1117") : AppTheme.cardBackground }
+    private var dcTitle:  Color { colorScheme == .dark ? .white                : .primary }
+    private var dcSub:    Color { colorScheme == .dark ? .white.opacity(0.45)  : .secondary }
+    private var dcDim:    Color { colorScheme == .dark ? .white.opacity(0.30)  : .secondary }
+    private var dcBadge:  Color { colorScheme == .dark ? .white.opacity(0.38)  : AppTheme.accentBlue.opacity(0.70) }
+    private var dcSep:    Color { colorScheme == .dark ? .white.opacity(0.06)  : Color(.separator).opacity(0.5) }
+    private var dcChipBg: Color { colorScheme == .dark ? .white.opacity(0.05)  : Color(.secondarySystemBackground) }
+    private var dcShadow: Color { colorScheme == .dark ? .black.opacity(0.32)  : .black.opacity(0.07) }
+    private var dcPillFg: Color { colorScheme == .dark ? .white.opacity(0.50)  : AppTheme.accentBlue }
+    private var dcPillBg: Color { colorScheme == .dark ? .white.opacity(0.08)  : AppTheme.accentBlue.opacity(0.08) }
+
     // MARK: - Recent Transactions
 
     private var recentTransactionsSection: some View {
@@ -312,15 +326,15 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("MOVIMIENTOS")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .foregroundStyle(dcBadge)
                         .kerning(1.5)
                     Text("Recientes")
                         .font(.title3)
                         .fontWeight(.bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(dcTitle)
                 }
                 Spacer()
-                NavigationLink(destination: TransactionListView()) {
+                Button { selectedTab = 1 } label: {
                     HStack(spacing: 4) {
                         Text("Ver todo")
                             .font(.caption)
@@ -328,10 +342,10 @@ struct DashboardView: View {
                         Image(systemName: "arrow.right")
                             .font(.system(size: 9, weight: .bold))
                     }
-                    .foregroundStyle(.white.opacity(0.50))
+                    .foregroundStyle(dcPillFg)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(.white.opacity(0.08))
+                    .background(dcPillBg)
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -345,10 +359,10 @@ struct DashboardView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "tray.fill")
                         .font(.system(size: 30))
-                        .foregroundStyle(.white.opacity(0.15))
+                        .foregroundStyle(dcDim)
                     Text("Sin transacciones recientes")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(dcSub)
                     Button { showingAddTransaction = true } label: {
                         Text("Agregar movimiento")
                             .font(.caption)
@@ -366,7 +380,7 @@ struct DashboardView: View {
                         }
                         .buttonStyle(.plain)
                         Rectangle()
-                            .fill(.white.opacity(0.06))
+                            .fill(dcSep)
                             .frame(height: 0.5)
                             .padding(.leading, 66)
                     }
@@ -374,9 +388,9 @@ struct DashboardView: View {
                 .padding(.bottom, 6)
             }
         }
-        .background(Color(hex: "#0D1117"))
+        .background(dcBg)
         .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+        .shadow(color: dcShadow, radius: 16, y: 6)
     }
 
     private func dashboardTransactionRow(_ transaction: Transaction) -> some View {
@@ -396,7 +410,7 @@ struct DashboardView: View {
                 Text(transaction.descriptionText)
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(dcTitle)
                     .lineLimit(1)
                 HStack(spacing: 5) {
                     if let cat = transaction.category {
@@ -405,15 +419,15 @@ struct DashboardView: View {
                             .frame(width: 5, height: 5)
                         Text(cat.name)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(dcSub)
                     }
                     if let wallet = transaction.wallet {
                         Text("·")
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.22))
+                            .foregroundStyle(dcDim)
                         Text(wallet.name)
                             .font(.caption)
-                            .foregroundStyle(.white.opacity(0.32))
+                            .foregroundStyle(dcDim)
                     }
                 }
             }
@@ -424,7 +438,7 @@ struct DashboardView: View {
                     .foregroundStyle(isGain ? AppTheme.successGreen : AppTheme.dangerRed)
                 Text(DateHelper.dayMonthFormatter.string(from: transaction.date))
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.32))
+                    .foregroundStyle(dcDim)
             }
         }
         .padding(.horizontal, 18)
@@ -440,17 +454,17 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("PORTAFOLIO")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .foregroundStyle(dcBadge)
                         .kerning(1.5)
                     Text("Inversiones")
                         .font(.title3)
                         .fontWeight(.bold)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(dcTitle)
                 }
                 Spacer()
                 if priceService.isLoading {
                     ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white.opacity(0.5)))
+                        .tint(dcSub)
                         .controlSize(.small)
                 } else {
                     Button {
@@ -458,9 +472,9 @@ struct DashboardView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.50))
+                            .foregroundStyle(dcSub)
                             .padding(8)
-                            .background(.white.opacity(0.08))
+                            .background(dcPillBg)
                             .clipShape(Circle())
                     }
                 }
@@ -473,10 +487,10 @@ struct DashboardView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "chart.line.uptrend.xyaxis")
                         .font(.system(size: 30))
-                        .foregroundStyle(.white.opacity(0.15))
+                        .foregroundStyle(dcDim)
                     Text("Sin inversiones registradas")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(dcSub)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 32)
@@ -509,16 +523,16 @@ struct DashboardView: View {
                     stockMetricChip(label: "Invertido",
                                     value: CurrencyFormatter.formatUSD(invested))
                     Rectangle()
-                        .fill(.white.opacity(0.10))
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color(.separator))
                         .frame(width: 0.5, height: 34)
                     stockMetricChip(label: "Actual",
                                     value: CurrencyFormatter.formatUSD(current))
                     Rectangle()
-                        .fill(.white.opacity(0.10))
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color(.separator))
                         .frame(width: 0.5, height: 34)
                     stockMetricChip(label: "Posiciones", value: "\(stocks.count)")
                 }
-                .background(.white.opacity(0.05))
+                .background(dcChipBg)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, 16)
 
@@ -533,7 +547,7 @@ struct DashboardView: View {
                         stockMiniRow(topPositions[idx])
                         if idx < topPositions.count - 1 {
                             Rectangle()
-                                .fill(.white.opacity(0.06))
+                                .fill(dcSep)
                                 .frame(height: 0.5)
                                 .padding(.leading, 52)
                         }
@@ -544,28 +558,28 @@ struct DashboardView: View {
                 // Last updated footer
                 Text("Actualizado: \(priceService.lastUpdatedText)")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.26))
+                    .foregroundStyle(dcDim)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 18)
                     .padding(.top, 10)
                     .padding(.bottom, 16)
             }
         }
-        .background(Color(hex: "#0D1117"))
+        .background(dcBg)
         .clipShape(RoundedRectangle(cornerRadius: 20))
-        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+        .shadow(color: dcShadow, radius: 16, y: 6)
     }
 
     private func stockMetricChip(label: String, value: String) -> some View {
         VStack(spacing: 4) {
             Text(value)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(dcTitle)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.38))
+                .foregroundStyle(dcDim)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -576,16 +590,24 @@ struct DashboardView: View {
         let plPct  = pos.totalInvested > 0 ? (pl / pos.totalInvested) * 100 : 0
         let isGain = pl >= 0
         return HStack(spacing: 10) {
-            Text(pos.symbol)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(AppTheme.accentBlue.opacity(0.22))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+            AsyncImage(url: URL(string: "https://financialmodelingprep.com/image-stock/\(pos.symbol).png")) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFit()
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(AppTheme.accentBlue.opacity(0.18))
+                        Text(String(pos.symbol.prefix(3)))
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(AppTheme.accentBlue)
+                    }
+                }
+            }
+            .frame(width: 28, height: 28)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
             Text(pos.companyName)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.48))
+                .foregroundStyle(dcSub)
                 .lineLimit(1)
             Spacer()
             Text(String(format: "%@%.1f%%", isGain ? "+" : "", plPct))
