@@ -11,6 +11,7 @@ struct DashboardView: View {
     @State private var viewModel = DashboardViewModel()
     @State private var showingAddTransaction = false
     @State private var showingSettings = false
+    @State private var showingAIAssistant = false
     @State private var selectedDay: String? = nil
     @Binding var selectedTab: Int
     @Environment(\.colorScheme) private var colorScheme
@@ -37,6 +38,13 @@ struct DashboardView: View {
                         Image(systemName: "gearshape.fill")
                     }
                 }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { showingAIAssistant = true } label: {
+                        Image(systemName: "sparkles")
+                            .font(.title3)
+                            .foregroundStyle(AppTheme.accentBlue)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         showingAddTransaction = true
@@ -51,6 +59,9 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) {
                 NotificationSettingsView()
+            }
+            .sheet(isPresented: $showingAIAssistant) {
+                AIAssistantView(isPresented: $showingAIAssistant)
             }
             .task {
                 await priceService.fetchAll(positions: stocks, context: modelContext)

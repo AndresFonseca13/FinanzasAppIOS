@@ -11,8 +11,9 @@ struct NotificationSettingsView: View {
     @Query private var transactions: [Transaction]
     @Query private var goals: [SavingGoal]
 
-    @AppStorage("theme.mode")      private var themeMode = "system"
-    @AppStorage("notif.enabled")   private var masterEnabled = false
+    @AppStorage("theme.mode")        private var themeMode = "system"
+    @AppStorage("notif.enabled")     private var masterEnabled = false
+    @AppStorage("ai.geminiApiKey")   private var geminiAPIKey = ""
 
     private var preferredScheme: ColorScheme? {
         switch themeMode {
@@ -46,6 +47,34 @@ struct NotificationSettingsView: View {
                     }
                 } header: {
                     Text("Apariencia")
+                }
+
+                // Inteligencia Artificial
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("Gemini API Key", systemImage: "key.fill")
+                            .font(.subheadline)
+                        SecureField("AIzaSy…", text: $geminiAPIKey)
+                            .font(.caption)
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    }
+                    .padding(.vertical, 2)
+                    Link(destination: URL(string: "https://aistudio.google.com/app/apikey")!) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.caption)
+                            Text("Obtener clave gratis en aistudio.google.com")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(AppTheme.accentBlue)
+                    }
+                } header: {
+                    Text("Inteligencia Artificial")
+                } footer: {
+                    Text("La clave Gemini es gratuita (1.500 solicitudes/día). Tu texto se envía a Google para el análisis.")
+                        .font(.caption2)
                 }
 
                 // Permission status
