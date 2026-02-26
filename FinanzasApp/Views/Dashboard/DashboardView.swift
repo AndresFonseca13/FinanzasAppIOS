@@ -304,117 +304,296 @@ struct DashboardView: View {
     }
 
     // MARK: - Recent Transactions
+
     private var recentTransactionsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
+            // Header
             HStack {
-                Text("Ultimas Transacciones")
-                    .font(.headline)
-                Spacer()
-                NavigationLink("Ver todas") {
-                    TransactionListView()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("MOVIMIENTOS")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.38))
+                        .kerning(1.5)
+                    Text("Recientes")
+                        .font(.title3)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
                 }
-                .font(.caption)
+                Spacer()
+                NavigationLink(destination: TransactionListView()) {
+                    HStack(spacing: 4) {
+                        Text("Ver todo")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                    .foregroundStyle(.white.opacity(0.50))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.08))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 14)
 
             let recent = viewModel.recentTransactions(transactions)
             if recent.isEmpty {
-                EmptyStateView(
-                    icon: "tray",
-                    title: "Sin transacciones",
-                    message: "Agrega tu primera transaccion para comenzar",
-                    actionTitle: "Agregar",
-                    action: { showingAddTransaction = true }
-                )
-                .frame(height: 150)
+                VStack(spacing: 10) {
+                    Image(systemName: "tray.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.white.opacity(0.15))
+                    Text("Sin transacciones recientes")
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.35))
+                    Button { showingAddTransaction = true } label: {
+                        Text("Agregar movimiento")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AppTheme.accentBlue)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
             } else {
                 ForEach(recent) { transaction in
-                    TransactionRowView(transaction: transaction)
+                    VStack(spacing: 0) {
+                        NavigationLink(destination: TransactionDetailView(transaction: transaction)) {
+                            dashboardTransactionRow(transaction)
+                        }
+                        .buttonStyle(.plain)
+                        Rectangle()
+                            .fill(.white.opacity(0.06))
+                            .frame(height: 0.5)
+                            .padding(.leading, 66)
+                    }
                 }
+                .padding(.bottom, 6)
             }
         }
-        .padding()
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+        .background(Color(hex: "#0D1117"))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+    }
+
+    private func dashboardTransactionRow(_ transaction: Transaction) -> some View {
+        let isGain   = transaction.type == .ingreso
+        let catColor = transaction.category?.color ?? AppTheme.accentBlue
+        let catIcon  = transaction.category?.icon  ?? "creditcard.fill"
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11)
+                    .fill(catColor.opacity(0.16))
+                    .frame(width: 42, height: 42)
+                Image(systemName: catIcon)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(catColor)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(transaction.descriptionText)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    if let cat = transaction.category {
+                        Circle()
+                            .fill(catColor)
+                            .frame(width: 5, height: 5)
+                        Text(cat.name)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    if let wallet = transaction.wallet {
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.22))
+                        Text(wallet.name)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.32))
+                    }
+                }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text("\(isGain ? "+" : "−")\(CurrencyFormatter.format(transaction.amount))")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(isGain ? AppTheme.successGreen : AppTheme.dangerRed)
+                Text(DateHelper.dayMonthFormatter.string(from: transaction.date))
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.32))
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
     }
 
     // MARK: - Stock Summary
+
     private var stockSummarySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
+            // Header
             HStack {
-                Text("Portafolio de Inversiones")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PORTAFOLIO")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.38))
+                        .kerning(1.5)
+                    Text("Inversiones")
+                        .font(.title3)
+                        .fontWeight(.bold)
+                        .foregroundStyle(.white)
+                }
                 Spacer()
                 if priceService.isLoading {
                     ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white.opacity(0.5)))
                         .controlSize(.small)
                 } else {
                     Button {
-                        Task {
-                            await priceService.fetchAll(positions: stocks, context: modelContext)
-                        }
+                        Task { await priceService.fetchAll(positions: stocks, context: modelContext) }
                     } label: {
                         Image(systemName: "arrow.clockwise")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.50))
+                            .padding(8)
+                            .background(.white.opacity(0.08))
+                            .clipShape(Circle())
                     }
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 14)
 
             if stocks.isEmpty {
-                HStack {
-                    Spacer()
+                VStack(spacing: 10) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.white.opacity(0.15))
                     Text("Sin inversiones registradas")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.35))
                 }
-                .padding()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 32)
             } else {
                 let invested = stocks.reduce(0.0) { $0 + $1.totalInvested }
-                let current = stocks.reduce(0.0) { $0 + $1.currentValue }
-                let pl = current - invested
-                let plPct = invested > 0 ? (pl / invested) * 100 : 0
+                let current  = stocks.reduce(0.0) { $0 + $1.currentValue }
+                let pl       = current - invested
+                let plPct    = invested > 0 ? (pl / invested) * 100 : 0
+                let isProfit = pl >= 0
 
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Invertido")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(CurrencyFormatter.formatUSD(invested))
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                    }
-                    Spacer()
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Valor Actual")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(CurrencyFormatter.formatUSD(current))
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("Ganancia")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%@%.1f%%", pl >= 0 ? "+" : "", plPct))
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(pl >= 0 ? AppTheme.successGreen : AppTheme.dangerRed)
+                // Big P&L hero number
+                VStack(spacing: 4) {
+                    Text(String(format: "%@%.2f%%", isProfit ? "+" : "", plPct))
+                        .font(.system(size: 46, weight: .black, design: .rounded))
+                        .foregroundStyle(isProfit ? AppTheme.successGreen : AppTheme.dangerRed)
+                    Text(String(format: "%@%@", isProfit ? "+" : "−",
+                                CurrencyFormatter.formatUSD(abs(pl))))
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(
+                            (isProfit ? AppTheme.successGreen : AppTheme.dangerRed).opacity(0.62)
+                        )
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+                .padding(.bottom, 16)
+
+                // Metric chips row
+                HStack(spacing: 0) {
+                    stockMetricChip(label: "Invertido",
+                                    value: CurrencyFormatter.formatUSD(invested))
+                    Rectangle()
+                        .fill(.white.opacity(0.10))
+                        .frame(width: 0.5, height: 34)
+                    stockMetricChip(label: "Actual",
+                                    value: CurrencyFormatter.formatUSD(current))
+                    Rectangle()
+                        .fill(.white.opacity(0.10))
+                        .frame(width: 0.5, height: 34)
+                    stockMetricChip(label: "Posiciones", value: "\(stocks.count)")
+                }
+                .background(.white.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, 16)
+
+                // Top positions (up to 3)
+                let topPositions = Array(stocks
+                    .sorted { abs($0.currentValue - $0.totalInvested) >
+                              abs($1.currentValue - $1.totalInvested) }
+                    .prefix(3))
+
+                VStack(spacing: 0) {
+                    ForEach(topPositions.indices, id: \.self) { idx in
+                        stockMiniRow(topPositions[idx])
+                        if idx < topPositions.count - 1 {
+                            Rectangle()
+                                .fill(.white.opacity(0.06))
+                                .frame(height: 0.5)
+                                .padding(.leading, 52)
+                        }
                     }
                 }
+                .padding(.top, 12)
 
+                // Last updated footer
                 Text("Actualizado: \(priceService.lastUpdatedText)")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.26))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
             }
         }
-        .padding()
-        .background(AppTheme.cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .shadow(color: .black.opacity(0.05), radius: 5, y: 2)
+        .background(Color(hex: "#0D1117"))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.32), radius: 16, y: 6)
+    }
+
+    private func stockMetricChip(label: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.38))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private func stockMiniRow(_ pos: StockPosition) -> some View {
+        let pl     = pos.currentValue - pos.totalInvested
+        let plPct  = pos.totalInvested > 0 ? (pl / pos.totalInvested) * 100 : 0
+        let isGain = pl >= 0
+        return HStack(spacing: 10) {
+            Text(pos.symbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(AppTheme.accentBlue.opacity(0.22))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(pos.companyName)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.48))
+                .lineLimit(1)
+            Spacer()
+            Text(String(format: "%@%.1f%%", isGain ? "+" : "", plPct))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(isGain ? AppTheme.successGreen : AppTheme.dangerRed)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
     }
 
     // MARK: - Charts Access
